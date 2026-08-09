@@ -41,8 +41,11 @@
       ];
       forAllSystems = f: lib.genAttrs systems (system: f (mkFor system));
 
-      buildToolsVersion = "30.0.3";
-      aapt2buildToolsVersion = "33.0.2"; # fixes ERROR:AAPT: unknown option '--source-path'.
+      # AGP 8.13.2's default and minimum revision — and exactly what the
+      # aarch64 lzhiyong repack ships, so both arms use the same version and
+      # the old aapt2buildToolsVersion split (33.0.2 for '--source-path') is
+      # obsolete.
+      buildToolsVersion = "35.0.0";
 
       mkFor =
         system:
@@ -55,30 +58,22 @@
           };
           android = pkgs.androidenv.composeAndroidPackages {
             includeNDK = true;
-            ndkVersions = [
-              "22.1.7171670"
-              "23.1.7779620"
-              # "21.1.6352462" # jitpack_ndk_version ?
-            ];
-            platformVersions = [
-              "28"
-              "30"
-            ];
-            buildToolsVersions = [
-              buildToolsVersion
-              aapt2buildToolsVersion
-            ];
+            # == upstream gradle.properties ndkVersion (and the aarch64
+            # repack's Pkg.Revision).
+            ndkVersions = [ "29.0.14206865" ];
+            platformVersions = [ "36" ];
+            buildToolsVersions = [ buildToolsVersion ];
             includeEmulator = false;
             includeSystemImages = false;
           };
-          # 17, not 11: Gradle 7.5 and AGP 7.4 both support it, and it is the
-          # JDK line proven to run on-device.
+          # Gradle 9 requires Java 17+ and AGP 8.13's minimum is JDK 17; this
+          # is also the JDK line proven to run on-device.
           jdk = pkgs.jdk17_headless;
-          # Exactly 7.5, matching gradle/wrapper (gradleGen became
+          # Exactly 9.2.1, matching gradle/wrapper (gradleGen became
           # gradle-packages.mkGradle in nixpkgs; same spec).
           gradle = pkgs.gradle-packages.mkGradle {
-            version = "7.5";
-            hash = "sha256-y4fyIsVYW9RoOK1Nt4RjpcXz0zbl4rmNx8DFhlJzUcI=";
+            version = "9.2.1";
+            hash = "sha256-cvRMn468sa9Dg49F7lxKqcVESJizRoqz9K97YHbFvD8=";
             defaultJava = jdk;
           };
 
@@ -150,12 +145,12 @@
               > "$sdk/licenses/android-sdk-license"
             # Real copies, not symlinks: AGP's build-tools/platform discovery
             # walks the SDK without following directory symlinks ("Failed to
-            # find Build Tools revision 30.0.3").  The NDK is resolved by an
+            # find Build Tools revision ...").  The NDK is resolved by an
             # explicit ndkVersion dir check that does follow symlinks, so a
             # link (with a kernel-resolvable target for its static tools)
             # suffices there.
-            cp -a "${ondeviceTools.platform30}" "$sdk/platforms/android-30"
-            cp -a "${ondeviceTools.buildTools}/build-tools/30.0.3" "$sdk/build-tools/30.0.3"
+            cp -a "${ondeviceTools.platform36}" "$sdk/platforms/android-36"
+            cp -a "${ondeviceTools.buildTools}/build-tools/${buildToolsVersion}" "$sdk/build-tools/${buildToolsVersion}"
             # Writable, unlike the store trees the copies come from: sdklib
             # persists generated package metadata into the package dirs when
             # it parses a legacy (source.properties-only) layout.
@@ -174,7 +169,7 @@
 
             # aapt2 is exec'd by the Gradle JVM but then opens files itself,
             # so it too gets the kernel-resolvable path.
-            export GRADLE_OPTS="''${GRADLE_OPTS:-} -Dorg.gradle.project.android.aapt2FromMavenOverride=$sdk/build-tools/30.0.3/aapt2"
+            export GRADLE_OPTS="''${GRADLE_OPTS:-} -Dorg.gradle.project.android.aapt2FromMavenOverride=$sdk/build-tools/${buildToolsVersion}/aapt2"
             # Real for the NDK's static tools, and also where the setup hook
             # mktemp's GRADLE_USER_HOME.
             export TMPDIR="$realTop/tmp"
@@ -188,7 +183,7 @@
           # override aapt2 (on-device this is done in ondevicePreBuild, where
           # the composed SDK's path is known)
           ++ lib.optional (!isOndevice)
-            "-Dorg.gradle.project.android.aapt2FromMavenOverride=${android.androidsdk}/libexec/android-sdk/build-tools/${aapt2buildToolsVersion}/aapt2";
+            "-Dorg.gradle.project.android.aapt2FromMavenOverride=${android.androidsdk}/libexec/android-sdk/build-tools/${buildToolsVersion}/aapt2";
           overrideGradleFlags =
             drv:
             drv.overrideAttrs (prev: {
@@ -250,7 +245,9 @@
                     s.pkgs.gnumake
                   ];
                   # Upstream's own env hook for android.ndkVersion (see
-                  # app/build.gradle); the repacked NDK's Pkg.Revision.
+                  # app/build.gradle).  Currently a no-op — the repack's
+                  # Pkg.Revision equals gradle.properties' ndkVersion — but it
+                  # re-arms automatically if upstream drifts the property.
                   JITPACK_NDK_VERSION = s.ondeviceTools.ndk.ndkVersion;
                 }
               else
@@ -290,7 +287,7 @@
               # a REAL directory — nix-on-droid's /tmp is emulated by the libc
               # translation and does not exist for bionic tools.
               realRoot=''${NIX_ON_DROID_REAL_ROOT:-/data/data/com.termux.nix/files/usr}
-              bt="$realRoot${s.ondeviceTools.buildTools}/build-tools/30.0.3"
+              bt="$realRoot${s.ondeviceTools.buildTools}/build-tools/${buildToolsVersion}"
 
               tmp=$(mktemp -d -p "$realRoot/tmp")
               trap 'rm -rf "$tmp"' EXIT
@@ -329,21 +326,21 @@
                 # change.  build-tools and the platform are real copies, not
                 # symlinks — AGP's SDK discovery does not follow directory
                 # symlinks (see ondevicePreConfigure).
-                stamp="${s.ondeviceTools.buildTools} ${s.ondeviceTools.platform30} ${s.ondeviceTools.ndk}"
+                stamp="${s.ondeviceTools.buildTools} ${s.ondeviceTools.platform36} ${s.ondeviceTools.ndk}"
                 if [ "$(cat "$sdk/.composed" 2>/dev/null)" != "$stamp" ]; then
                   rm -rf "$sdk"
                   mkdir -p "$sdk/licenses" "$sdk/platforms" "$sdk/build-tools" "$sdk/ndk"
                   printf '\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n' \
                     > "$sdk/licenses/android-sdk-license"
-                  cp -a "${s.ondeviceTools.platform30}" "$sdk/platforms/android-30"
-                  cp -a "${s.ondeviceTools.buildTools}/build-tools/30.0.3" "$sdk/build-tools/30.0.3"
+                  cp -a "${s.ondeviceTools.platform36}" "$sdk/platforms/android-36"
+                  cp -a "${s.ondeviceTools.buildTools}/build-tools/${buildToolsVersion}" "$sdk/build-tools/${buildToolsVersion}"
                   ln -s "$realRoot${s.ondeviceTools.ndk}/libexec/android-ndk" "$sdk/ndk/${s.ondeviceTools.ndk.ndkVersion}"
                   echo "$stamp" > "$sdk/.composed"
                 fi
                 if [ -f settings.gradle ]; then
                   echo "sdk.dir=$sdk" > local.properties
                 fi
-                export GRADLE_OPTS="''${GRADLE_OPTS:-} -Dorg.gradle.project.android.aapt2FromMavenOverride=$sdk/build-tools/30.0.3/aapt2"
+                export GRADLE_OPTS="''${GRADLE_OPTS:-} -Dorg.gradle.project.android.aapt2FromMavenOverride=$sdk/build-tools/${buildToolsVersion}/aapt2"
                 echo "on-device Android SDK composed at $sdk"
               '';
             }

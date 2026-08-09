@@ -26,11 +26,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1743629487,
-        "narHash": "sha256-MjnEgT9MhO2HknLhrx7GvBRVxdOzSKydIJMyzawe2Fk=",
+        "lastModified": 1755902591,
+        "narHash": "sha256-mnPaPH9k6Mbr7O0KzBBdkiDDS88oB5NiFHVSFkCzswU=",
         "owner": "tadfisher",
         "repo": "gradle2nix",
-        "rev": "293ecbdc10d32d9d4bdc2d23213b9be09ce247ee",
+        "rev": "30cfe5889188524223364ee7919d94e83d6ee44a",
         "type": "github"
       },
       "original": {

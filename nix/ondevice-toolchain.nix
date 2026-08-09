@@ -6,23 +6,25 @@
 # derivations:
 #
 #   * buildTools — Android build-tools rebuilt for an aarch64 Android host, as
-#     packaged by lzhiyong/termux-ndk.  The archive carries build-tools 35.0.0;
-#     it is installed as build-tools/30.0.3 with Pkg.Revision faked, because
-#     AGP 7.4.2 hard-requires revision 30.0.3 and cannot sdkmanager-install it
-#     here.  AGP only ever *executes* aapt2 (and aidl, unused by this project)
-#     out of the build-tools directory — dexing, packaging and signing run
-#     in-JVM — so a newer aapt2 posing as 30.0.3 is safe, and is the same trick
-#     the x86_64 arm plays with aapt2FromMavenOverride.
+#     packaged by lzhiyong/termux-ndk.  The archive carries build-tools 35.0.0,
+#     which is exactly AGP 8.13.2's default (and minimum) revision, so it is
+#     installed verbatim — no metadata faking.  (Under the previous AGP 7.4.2
+#     it had to pose as 30.0.3 via patched source.properties AND package.xml;
+#     if a future AGP bump ever outruns lzhiyong's shipped revision, resurrect
+#     that trick from the git history of this file.)
 #   * ndk — NDK r29 whose LLVM host toolchain is rebuilt from AOSP sources to
 #     run on aarch64 Android (also lzhiyong/termux-ndk).  The host binaries are
 #     STATICALLY linked bionic executables: they bypass the nix-on-droid libc
 #     path translation entirely and see the real filesystem.  Every path they
 #     receive must therefore be kernel-resolvable — which is why the flake
 #     composes the SDK inside $NIX_BUILD_TOP (a real path on nix-on-droid) and
-#     realifies the store symlinks; see mkOndevicePreBuild in flake.nix.
-#   * platform30 — platforms;android-30 fetched straight from dl.google.com.
-#     Platform packages are jars + metadata, no host binaries, so the official
-#     archive works on any architecture.
+#     realifies the store symlinks; see ondevicePreConfigure in flake.nix.
+#     Its Pkg.Revision 29.0.14206865 now equals upstream gradle.properties'
+#     ndkVersion exactly.
+#   * platform36 — platforms;android-36 for compileSdkVersion=36, extracted
+#     from the SAME lzhiyong SDK archive (it ships a complete platforms dir:
+#     android.jar, source.properties, package.xml, framework.aidl).  Platform
+#     packages are jars + metadata, no host binaries.
 #
 # Both lzhiyong archives are published as mutable release assets on fixed tags,
 # so the pinned hashes are the real version identity.  The pins match the ones
@@ -37,18 +39,21 @@
   stdenvNoCC,
   fetchurl,
   p7zip,
-  unzip,
 }:
+let
+  # One archive supplies both buildTools and platform36.
+  sdkArchive = fetchurl {
+    url = "https://github.com/lzhiyong/termux-ndk/releases/download/android-sdk/android-sdk-aarch64.7z";
+    hash = "sha256-WzU11FM/vXiO+XakzkwwUPGRUP6dC7CSJjBFMXxG9GM=";
+  };
+in
 {
   buildTools = stdenvNoCC.mkDerivation {
     pname = "android-build-tools-aarch64";
-    # Real revision of the bundled tools; installed under the faked name 30.0.3.
+    # The archive's genuine revision, == AGP 8.13.2's default/min build-tools.
     version = "35.0.0";
 
-    src = fetchurl {
-      url = "https://github.com/lzhiyong/termux-ndk/releases/download/android-sdk/android-sdk-aarch64.7z";
-      hash = "sha256-WzU11FM/vXiO+XakzkwwUPGRUP6dC7CSJjBFMXxG9GM=";
-    };
+    src = sdkArchive;
 
     nativeBuildInputs = [ p7zip ];
 
@@ -70,38 +75,17 @@
         exit 1
       fi
 
-      # Installed under the revision AGP 7.4.2 demands.  Only the metadata is
-      # patched; the tools themselves stay byte-identical.  BOTH metadata
-      # files matter: AGP's direct loading strategy reads source.properties,
-      # but lint's full sdklib loader prefers the package.xml manifest the
-      # archive ships — left as-is it registers the package as
-      # "build-tools;35.0.0" and the 30.0.3 lookup fails ("Failed to find
-      # Build Tools revision 30.0.3"), because sdklib's LEGACY parse cannot
-      # validate a 30.x layout without dx, which 35.0.0 no longer ships.
+      # Verbatim: source.properties and package.xml are the genuine 35.0.0
+      # metadata, which is what both AGP's direct loader and lint's full
+      # sdklib loader now expect.
       mkdir -p "$out/build-tools"
-      cp -a "$bt" "$out/build-tools/30.0.3"
-      chmod -R u+w "$out/build-tools/30.0.3"
-      sed -i 's/^Pkg.Revision=.*/Pkg.Revision=30.0.3/' "$out/build-tools/30.0.3/source.properties"
-      grep -q '^Pkg.Revision=30.0.3$' "$out/build-tools/30.0.3/source.properties" || {
-        echo "ondevice-toolchain: failed to fake Pkg.Revision" >&2
-        exit 1
-      }
-      if [ -f "$out/build-tools/30.0.3/package.xml" ]; then
-        sed -i \
-          -e 's|path="build-tools;35\.0\.0"|path="build-tools;30.0.3"|' \
-          -e 's|<major>35</major><minor>0</minor><micro>0</micro>|<major>30</major><minor>0</minor><micro>3</micro>|' \
-          "$out/build-tools/30.0.3/package.xml"
-        grep -q 'path="build-tools;30\.0\.3"' "$out/build-tools/30.0.3/package.xml" || {
-          echo "ondevice-toolchain: failed to fake the package.xml manifest" >&2
-          exit 1
-        }
-      fi
+      cp -a "$bt" "$out/build-tools/35.0.0"
 
       runHook postInstall
     '';
 
     meta = {
-      description = "Android build-tools 35.0.0 for an aarch64 Android host, posing as 30.0.3 for AGP";
+      description = "Android build-tools 35.0.0 for an aarch64 Android host (runs on-device)";
       homepage = "https://github.com/lzhiyong/termux-ndk";
       license = lib.licenses.asl20;
       sourceProvenance = with lib.sourceTypes; [ binaryNativeCode ];
@@ -164,22 +148,19 @@
     };
   };
 
-  platform30 = stdenvNoCC.mkDerivation {
+  # $out is the platform directory itself, mounted as platforms/android-36 by
+  # the flake's SDK composition.
+  platform36 = stdenvNoCC.mkDerivation {
     pname = "android-platform";
-    version = "30-r03";
+    version = "36";
 
-    src = fetchurl {
-      url = "https://dl.google.com/android/repository/platform-30_r03.zip";
-      hash = "sha256-8/W3V0Tb9u5u0+gXSnHlE7/uUC0Lw0Y+qX5Re/9o2E4=";
-    };
+    src = sdkArchive;
 
-    nativeBuildInputs = [ unzip ];
+    nativeBuildInputs = [ p7zip ];
 
-    # The zip's top-level directory is the marketing name (android-11); $out is
-    # the platform directory itself, mounted as platforms/android-30 by the flake.
     unpackPhase = ''
       runHook preUnpack
-      unzip -q "$src"
+      7z x -bd -bso0 "$src" android-sdk/platforms
       runHook postUnpack
     '';
 
@@ -187,20 +168,21 @@
 
     installPhase = ''
       runHook preInstall
-      [ -f android-11/android.jar ] || {
-        echo "ondevice-toolchain: android-11/android.jar missing; zip layout changed" >&2
+      [ -f android-sdk/platforms/android-36/android.jar ] || {
+        echo "ondevice-toolchain: platforms/android-36/android.jar missing; archive layout changed" >&2
+        find android-sdk -maxdepth 2 -type d >&2 || ls -1 >&2
         exit 1
       }
-      cp -a android-11 "$out"
-      # The zip carries group-writable modes, which nix rejects as a
-      # suspicious output ("suspicious ownership or permission").
+      cp -a android-sdk/platforms/android-36 "$out"
+      # Archive entries can carry group-writable modes, which nix rejects as
+      # a suspicious output ("suspicious ownership or permission").
       chmod -R u+w,go-w "$out"
       runHook postInstall
     '';
 
     meta = {
-      description = "Android SDK platform 30 (android.jar; architecture-independent)";
-      homepage = "https://developer.android.com";
+      description = "Android SDK platform 36 (android.jar; architecture-independent)";
+      homepage = "https://github.com/lzhiyong/termux-ndk";
       license = lib.licenses.unfree;
       platforms = lib.platforms.all;
     };
