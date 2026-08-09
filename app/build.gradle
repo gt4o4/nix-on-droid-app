@@ -99,6 +99,21 @@ android {
             storePassword 'xrj45yWGLbsO7W0v'
             keyPassword 'xrj45yWGLbsO7W0v'
         }
+
+        // NIX-ON-DROID: Optional release signing, driven entirely by env vars
+        // so that builds without them (CI, F-Droid) stay unsigned and
+        // reproducible.  NOTE: an APK signed with your own key can never be
+        // installed over the F-Droid-published app — Android requires the
+        // signer to match, and uninstalling nix-on-droid deletes its entire
+        // rootfs under /data/data/com.termux.nix.
+        if (System.getenv("KEYSTORE_FILE") != null) {
+            release {
+                storeFile file(System.getenv("KEYSTORE_FILE"))
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEYSTORE_KEY_ALIAS")
+                keyPassword System.getenv("KEYSTORE_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -106,6 +121,10 @@ android {
             minifyEnabled true
             shrinkResources false // Reproducible builds
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // NIX-ON-DROID: signed only when KEYSTORE_FILE is set, see signingConfigs.
+            if (System.getenv("KEYSTORE_FILE") != null) {
+                signingConfig signingConfigs.release
+            }
         }
 
         debug {
