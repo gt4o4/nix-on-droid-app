@@ -222,7 +222,7 @@
           default = s.buildGradlePackage (
             {
               pname = "nix-on-droid-app";
-              version = "0.118.3";
+              version = "0.118.0-ax.1";
               src = lib.cleanSource ./.;
               lockFile = ./nix/gradle.lock;
 
