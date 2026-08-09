@@ -70,8 +70,14 @@
         exit 1
       fi
 
-      # Installed under the revision AGP 7.4.2 demands.  Only source.properties
-      # is patched; the tools themselves stay byte-identical.
+      # Installed under the revision AGP 7.4.2 demands.  Only the metadata is
+      # patched; the tools themselves stay byte-identical.  BOTH metadata
+      # files matter: AGP's direct loading strategy reads source.properties,
+      # but lint's full sdklib loader prefers the package.xml manifest the
+      # archive ships — left as-is it registers the package as
+      # "build-tools;35.0.0" and the 30.0.3 lookup fails ("Failed to find
+      # Build Tools revision 30.0.3"), because sdklib's LEGACY parse cannot
+      # validate a 30.x layout without dx, which 35.0.0 no longer ships.
       mkdir -p "$out/build-tools"
       cp -a "$bt" "$out/build-tools/30.0.3"
       chmod -R u+w "$out/build-tools/30.0.3"
@@ -80,6 +86,16 @@
         echo "ondevice-toolchain: failed to fake Pkg.Revision" >&2
         exit 1
       }
+      if [ -f "$out/build-tools/30.0.3/package.xml" ]; then
+        sed -i \
+          -e 's|path="build-tools;35\.0\.0"|path="build-tools;30.0.3"|' \
+          -e 's|<major>35</major><minor>0</minor><micro>0</micro>|<major>30</major><minor>0</minor><micro>3</micro>|' \
+          "$out/build-tools/30.0.3/package.xml"
+        grep -q 'path="build-tools;30\.0\.3"' "$out/build-tools/30.0.3/package.xml" || {
+          echo "ondevice-toolchain: failed to fake the package.xml manifest" >&2
+          exit 1
+        }
+      fi
 
       runHook postInstall
     '';
