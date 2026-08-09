@@ -40,10 +40,13 @@ android {
         implementation project(":termux-shared")
     }
 
-    // NIX-ON-DROID: Downstream version.
+    // NIX-ON-DROID: Downstream version.  The applicationId is deliberately
+    // NOT the Java namespace ("com.termux", see above): a.x is a distinct
+    // app identity that installs side by side with the F-Droid
+    // com.termux.nix build, and /data/data/a.x buys path-length headroom
+    // (AF_UNIX sockets, shebangs).  Must match TermuxConstants.TERMUX_PACKAGE_NAME.
     defaultConfig {
-        applicationId "com.termux"
-        applicationIdSuffix ".nix"
+        applicationId "a.x"
         versionCode 188037
         versionName "0.118.0_v0.3.7_nix"
         // fdroid checkupdates looks for literal versionCode/versionName,
@@ -60,8 +63,8 @@ android {
 
         buildConfigField "String", "TERMUX_PACKAGE_VARIANT", "\"" + project.ext.packageVariant + "\"" // Used by TermuxApplication class
 
-        manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.termux.nix"
-        manifestPlaceholders.TERMUX_APP_NAME = "Nix"
+        manifestPlaceholders.TERMUX_PACKAGE_NAME = "a.x"
+        manifestPlaceholders.TERMUX_APP_NAME = "aX"
         manifestPlaceholders.TERMUX_API_APP_NAME = "Termux:API"
         manifestPlaceholders.TERMUX_BOOT_APP_NAME = "Termux:Boot"
         manifestPlaceholders.TERMUX_FLOAT_APP_NAME = "Termux:Float"
@@ -105,10 +108,9 @@ android {
 
         // NIX-ON-DROID: Optional release signing, driven entirely by env vars
         // so that builds without them (CI, F-Droid) stay unsigned and
-        // reproducible.  NOTE: an APK signed with your own key can never be
-        // installed over the F-Droid-published app — Android requires the
-        // signer to match, and uninstalling nix-on-droid deletes its entire
-        // rootfs under /data/data/com.termux.nix.
+        // reproducible.  NOTE: Android only installs an upgrade when the
+        // signer matches the installed APK, and uninstalling this app
+        // deletes its entire rootfs under /data/data/a.x.
         if (System.getenv("KEYSTORE_FILE") != null) {
             release {
                 storeFile file(System.getenv("KEYSTORE_FILE"))

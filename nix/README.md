@@ -48,7 +48,7 @@ Generate a keystore once with
 > upgrade when the signer matches the installed APK. The F-Droid build is
 > signed by F-Droid's key, so a locally-signed APK cannot replace it, and
 > uninstalling nix-on-droid deletes its entire rootfs under
-> `/data/data/com.termux.nix`. Use a self-signed lineage only on fresh
+> `/data/data/a.x`. Use a self-signed lineage only on fresh
 > installs (or migrate deliberately, with your data backed up).
 
 ## Regenerating the dependency lock

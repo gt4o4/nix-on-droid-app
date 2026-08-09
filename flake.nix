@@ -102,8 +102,10 @@
             # The daemon may hand out the build dir in its real form
             # (/data/.../usr/nix/var/nix/builds/...) or its translated form
             # (/nix/var/nix/builds/...); recover both the real store prefix
-            # and the real build-top.  The constant fallback is fixed by this
-            # app's applicationId on every standard nix-on-droid install.
+            # and the real build-top.  The constant fallback names the BUILD
+            # HOST's nix-on-droid app id (not this app's a.x): builds run on
+            # an existing com.termux.nix install, and the first case arm
+            # self-adapts on any other host.
             case "$NIX_BUILD_TOP" in
               /data/*/nix/var/nix/builds/*)
                 realRoot="''${NIX_BUILD_TOP%%/nix/var/nix/builds/*}"
@@ -285,7 +287,9 @@
               # zipalign is a bionic binary: give it the kernel-resolvable
               # store path (see nix/ondevice-toolchain.nix), and stage through
               # a REAL directory — nix-on-droid's /tmp is emulated by the libc
-              # translation and does not exist for bionic tools.
+              # translation and does not exist for bionic tools.  The default
+              # names the HOST nix-on-droid app id this runs under (not this
+              # repo's a.x); override via NIX_ON_DROID_REAL_ROOT elsewhere.
               realRoot=''${NIX_ON_DROID_REAL_ROOT:-/data/data/com.termux.nix/files/usr}
               bt="$realRoot${s.ondeviceTools.buildTools}/build-tools/${buildToolsVersion}"
 
@@ -320,6 +324,8 @@
                 s.gradle
               ];
               shellHook = ''
+                # Default = the HOST nix-on-droid app id this shell runs
+                # under (not this repo's a.x).
                 realRoot=''${NIX_ON_DROID_REAL_ROOT:-/data/data/com.termux.nix/files/usr}
                 sdk="$HOME/.cache/nix-on-droid-app/android-sdk"
                 # Keyed on the toolchain store paths: recompose only when they
