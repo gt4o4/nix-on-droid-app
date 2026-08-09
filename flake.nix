@@ -52,9 +52,6 @@
             inherit system;
             config.android_sdk.accept_license = true;
             config.allowUnfree = true;
-            # Gradle 7 is EOL and flagged in nixpkgs, but AGP 7.4.2 (this
-            # project's build) supports nothing newer than the 7.x line.
-            config.permittedInsecurePackages = [ "gradle-7.6.6" ];
           };
           android = pkgs.androidenv.composeAndroidPackages {
             includeNDK = true;
@@ -74,11 +71,16 @@
             includeEmulator = false;
             includeSystemImages = false;
           };
-          # 17, not 11: Gradle 7.6 and AGP 7.4 both support it, and it is the
+          # 17, not 11: Gradle 7.5 and AGP 7.4 both support it, and it is the
           # JDK line proven to run on-device.
           jdk = pkgs.jdk17_headless;
-          # Gradle 7.6.x (gradleGen is gone from nixpkgs); AGP 7.4.2 needs >= 7.5.
-          gradle = pkgs.gradle-packages.gradle_7;
+          # Exactly 7.5, matching gradle/wrapper (gradleGen became
+          # gradle-packages.mkGradle in nixpkgs; same spec).
+          gradle = pkgs.gradle-packages.mkGradle {
+            version = "7.5";
+            hash = "sha256-y4fyIsVYW9RoOK1Nt4RjpcXz0zbl4rmNx8DFhlJzUcI=";
+            defaultJava = jdk;
+          };
 
           ondeviceTools = pkgs.callPackage ./nix/ondevice-toolchain.nix { };
 
@@ -95,30 +97,87 @@
           #       from logical pwd, which keeps the $NIX_BUILD_TOP prefix).
           # The real prefix is recovered from $NIX_BUILD_TOP itself, with the
           # applicationId-derived prefix as fallback.
-          ondevicePreBuild = ''
+          #
+          # This runs as preConfigure, not preBuild: the same kernel-vs-libc
+          # split bites the Gradle JVM itself — its NIO readAttributes stat
+          # does not go through the libc translation (statx), so the offline
+          # Maven repo must ALSO be addressed by its real path, and the
+          # setup hook consumes $gradleInitScript during configurePhase.
+          ondevicePreConfigure = ''
+            # The daemon may hand out the build dir in its real form
+            # (/data/.../usr/nix/var/nix/builds/...) or its translated form
+            # (/nix/var/nix/builds/...); recover both the real store prefix
+            # and the real build-top.  The constant fallback is fixed by this
+            # app's applicationId on every standard nix-on-droid install.
             case "$NIX_BUILD_TOP" in
-              */nix/var/nix/builds/*)
-                realRoot="''${NIX_BUILD_TOP%%/nix/var/nix/builds/*}" ;;
+              /data/*/nix/var/nix/builds/*)
+                realRoot="''${NIX_BUILD_TOP%%/nix/var/nix/builds/*}"
+                realTop="$NIX_BUILD_TOP" ;;
+              /nix/var/nix/builds/*)
+                realRoot=/data/data/com.termux.nix/files/usr
+                realTop="$realRoot$NIX_BUILD_TOP" ;;
               *)
-                realRoot=/data/data/com.termux.nix/files/usr ;;
+                realRoot=/data/data/com.termux.nix/files/usr
+                realTop="$NIX_BUILD_TOP" ;;
             esac
-            echo "ondevice: real store prefix: $realRoot"
+            echo "ondevice: real store prefix: $realRoot; real build top: $realTop"
 
-            sdk="$NIX_BUILD_TOP/android-sdk"
-            mkdir -p "$sdk/licenses" "$sdk/platforms" "$sdk/build-tools" "$sdk/ndk" "$NIX_BUILD_TOP/tmp"
+            # Keep libc readback (getcwd, readlink) in real-fs form for this
+            # build.  Without it the Gradle JVM's getcwd comes back NARROWED
+            # (/nix/var/...), Gradle canonicalizes the whole project onto the
+            # translated view, and every path AGP hands the bionic-static NDK
+            # tools (make, clang) is invisible to the kernel.  The expand
+            # direction (reading /nix/store/...) is unaffected.  Same knob and
+            # reasoning as the fleet's go-proot wrapper.
+            export ANDROID_DISABLE_NARROW=1
+
+            # Re-enter the source tree through its kernel-visible path.
+            # Every path the Gradle JVM derives from cwd (externalNativeBuild
+            # scripts, NDK output dirs) ends up as argv to bionic-static NDK
+            # tools, so the whole tree must be addressed kernel-resolvably.
+            cd "$realTop/$(basename "$PWD")"
+
+            # Rebind the offline-repo init script to the repo's real path:
+            # the Gradle JVM's NIO metadata stat bypasses the libc translation
+            # and cannot see file:/nix/store/... ("metaData is null").
+            sed "s|file:/nix/store/|file:$realRoot/nix/store/|g" \
+              "$gradleInitScript" > "$realTop/init-real.gradle"
+            gradleInitScript="$realTop/init-real.gradle"
+
+            sdk="$realTop/android-sdk"
+            mkdir -p "$sdk/licenses" "$sdk/platforms" "$sdk/build-tools" "$sdk/ndk" "$realTop/tmp"
             printf '\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n' \
               > "$sdk/licenses/android-sdk-license"
-            ln -s "$realRoot${ondeviceTools.platform30}" "$sdk/platforms/android-30"
-            ln -s "$realRoot${ondeviceTools.buildTools}/build-tools/30.0.3" "$sdk/build-tools/30.0.3"
+            # Real copies, not symlinks: AGP's build-tools/platform discovery
+            # walks the SDK without following directory symlinks ("Failed to
+            # find Build Tools revision 30.0.3").  The NDK is resolved by an
+            # explicit ndkVersion dir check that does follow symlinks, so a
+            # link (with a kernel-resolvable target for its static tools)
+            # suffices there.
+            cp -a "${ondeviceTools.platform30}" "$sdk/platforms/android-30"
+            cp -a "${ondeviceTools.buildTools}/build-tools/30.0.3" "$sdk/build-tools/30.0.3"
+            # Writable, unlike the store trees the copies come from: sdklib
+            # persists generated package metadata into the package dirs when
+            # it parses a legacy (source.properties-only) layout.
+            chmod -R u+w "$sdk"
             ln -s "$realRoot${ondeviceTools.ndk}/libexec/android-ndk" "$sdk/ndk/${ondeviceTools.ndk.ndkVersion}"
 
             echo "sdk.dir=$sdk" > local.properties
 
+            # ndk-build honors a preset GNUMAKE.  Use nixpkgs' make rather
+            # than the NDK's bundled one: the bundled make is a bionic-static
+            # binary and dies of SIGSYS under the nix build's seccomp filter
+            # (glibc binaries get the SIGSYS emulation from android-glibc's
+            # ld.so; static bionic ones have no libc to catch it).  The NDK's
+            # clang is also bionic-static but demonstrably survives.
+            export GNUMAKE=${pkgs.gnumake}/bin/make
+
             # aapt2 is exec'd by the Gradle JVM but then opens files itself,
             # so it too gets the kernel-resolvable path.
             export GRADLE_OPTS="''${GRADLE_OPTS:-} -Dorg.gradle.project.android.aapt2FromMavenOverride=$sdk/build-tools/30.0.3/aapt2"
-            # Only the NDK's static tools read TMPDIR; it must be real.
-            export TMPDIR="$NIX_BUILD_TOP/tmp"
+            # Real for the NDK's static tools, and also where the setup hook
+            # mktemp's GRADLE_USER_HOME.
+            export TMPDIR="$realTop/tmp"
           '';
 
           # https://github.com/Cliquets/scrcpy/blob/main/flake.nix
@@ -153,7 +212,7 @@
             jdk
             gradle
             ondeviceTools
-            ondevicePreBuild
+            ondevicePreConfigure
             buildGradlePackage
             scripts
             ;
@@ -183,7 +242,13 @@
             // (
               if s.isOndevice then
                 {
-                  preBuild = s.ondevicePreBuild;
+                  preConfigure = s.ondevicePreConfigure;
+                  # which: ndk-build validates $GNUMAKE via `which`, which is
+                  # not in the sandbox PATH by default.
+                  nativeBuildInputs = [
+                    s.pkgs.which
+                    s.pkgs.gnumake
+                  ];
                   # Upstream's own env hook for android.ndkVersion (see
                   # app/build.gradle); the repacked NDK's Pkg.Revision.
                   JITPACK_NDK_VERSION = s.ondeviceTools.ndk.ndkVersion;
@@ -221,13 +286,16 @@
               : "''${KEYSTORE_KEY_PASSWORD:?set KEYSTORE_KEY_PASSWORD}"
 
               # zipalign is a bionic binary: give it the kernel-resolvable
-              # store path (see nix/ondevice-toolchain.nix).
+              # store path (see nix/ondevice-toolchain.nix), and stage through
+              # a REAL directory — nix-on-droid's /tmp is emulated by the libc
+              # translation and does not exist for bionic tools.
               realRoot=''${NIX_ON_DROID_REAL_ROOT:-/data/data/com.termux.nix/files/usr}
               bt="$realRoot${s.ondeviceTools.buildTools}/build-tools/30.0.3"
 
-              tmp=$(mktemp -d)
+              tmp=$(mktemp -d -p "$realRoot/tmp")
               trap 'rm -rf "$tmp"' EXIT
-              "$bt/zipalign" -f -p 4 "$in_apk" "$tmp/aligned.apk"
+              cp "$in_apk" "$tmp/in.apk"
+              "$bt/zipalign" -f -p 4 "$tmp/in.apk" "$tmp/aligned.apk"
               java -cp "$bt/lib/apksigner.jar" com.android.apksigner.ApkSignerTool sign \
                 --ks "$KEYSTORE_FILE" \
                 --ks-pass env:KEYSTORE_PASSWORD \
@@ -257,13 +325,21 @@
               shellHook = ''
                 realRoot=''${NIX_ON_DROID_REAL_ROOT:-/data/data/com.termux.nix/files/usr}
                 sdk="$HOME/.cache/nix-on-droid-app/android-sdk"
-                rm -rf "$sdk"
-                mkdir -p "$sdk/licenses" "$sdk/platforms" "$sdk/build-tools" "$sdk/ndk"
-                printf '\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n' \
-                  > "$sdk/licenses/android-sdk-license"
-                ln -s "$realRoot${s.ondeviceTools.platform30}" "$sdk/platforms/android-30"
-                ln -s "$realRoot${s.ondeviceTools.buildTools}/build-tools/30.0.3" "$sdk/build-tools/30.0.3"
-                ln -s "$realRoot${s.ondeviceTools.ndk}/libexec/android-ndk" "$sdk/ndk/${s.ondeviceTools.ndk.ndkVersion}"
+                # Keyed on the toolchain store paths: recompose only when they
+                # change.  build-tools and the platform are real copies, not
+                # symlinks — AGP's SDK discovery does not follow directory
+                # symlinks (see ondevicePreConfigure).
+                stamp="${s.ondeviceTools.buildTools} ${s.ondeviceTools.platform30} ${s.ondeviceTools.ndk}"
+                if [ "$(cat "$sdk/.composed" 2>/dev/null)" != "$stamp" ]; then
+                  rm -rf "$sdk"
+                  mkdir -p "$sdk/licenses" "$sdk/platforms" "$sdk/build-tools" "$sdk/ndk"
+                  printf '\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n' \
+                    > "$sdk/licenses/android-sdk-license"
+                  cp -a "${s.ondeviceTools.platform30}" "$sdk/platforms/android-30"
+                  cp -a "${s.ondeviceTools.buildTools}/build-tools/30.0.3" "$sdk/build-tools/30.0.3"
+                  ln -s "$realRoot${s.ondeviceTools.ndk}/libexec/android-ndk" "$sdk/ndk/${s.ondeviceTools.ndk.ndkVersion}"
+                  echo "$stamp" > "$sdk/.composed"
+                fi
                 if [ -f settings.gradle ]; then
                   echo "sdk.dir=$sdk" > local.properties
                 fi
