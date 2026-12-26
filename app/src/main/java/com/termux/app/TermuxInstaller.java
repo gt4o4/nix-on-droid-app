@@ -287,6 +287,119 @@ final class TermuxInstaller {
         }.start();
     }
 
+    /**
+     * Headlessly install bootstrap packages into TERMUX_PREFIX_DIR_PATH when unbootstrapped.
+     * Returns null on success, or an error description on failure.
+     */
+    static String installBootstrapHeadless(final Context context, final String bootstrapURL) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !PackageUtils.isCurrentUserThePrimaryUser(context)) {
+            return "Bootstrap can only run as the primary user (User 0).";
+        }
+        Error error = TermuxFileUtils.isTermuxFilesDirectoryAccessible(context, true, true);
+        if (error != null) {
+            return Error.getErrorMarkdownString(error);
+        }
+        if (FileUtils.directoryFileExists(TERMUX_PREFIX_DIR_PATH, true) && !TermuxFileUtils.isTermuxPrefixDirectoryEmpty()) {
+            return "Prefix directory already exists and is non-empty: " + TERMUX_PREFIX_DIR_PATH;
+        }
+        try {
+            Logger.logInfo(LOG_TAG, "Headlessly installing " + TermuxConstants.TERMUX_APP_NAME + " bootstrap from " + bootstrapURL);
+
+            error = FileUtils.deleteFile("termux prefix staging directory", TERMUX_STAGING_PREFIX_DIR_PATH, true);
+            if (error != null) return Error.getErrorMarkdownString(error);
+
+            error = FileUtils.deleteFile("termux prefix directory", TERMUX_PREFIX_DIR_PATH, true);
+            if (error != null) return Error.getErrorMarkdownString(error);
+
+            error = TermuxFileUtils.isTermuxPrefixStagingDirectoryAccessible(true, true);
+            if (error != null) return Error.getErrorMarkdownString(error);
+
+            error = TermuxFileUtils.isTermuxPrefixDirectoryAccessible(true, true);
+            if (error != null) return Error.getErrorMarkdownString(error);
+
+            final byte[] buffer = new byte[65536];
+            final List<Pair<String, String>> symlinks = new ArrayList<>(50);
+            final List<String> executables = new ArrayList<>(128);
+
+            final URL zipUrl = determineZipUrl(bootstrapURL);
+            try (ZipInputStream zipInput = new ZipInputStream(new java.io.BufferedInputStream(zipUrl.openStream(), 65536))) {
+                ZipEntry zipEntry;
+                while ((zipEntry = zipInput.getNextEntry()) != null) {
+                    if (zipEntry.getName().equals("SYMLINKS.txt")) {
+                        BufferedReader symlinksReader = new BufferedReader(new InputStreamReader(zipInput));
+                        String line;
+                        while ((line = symlinksReader.readLine()) != null) {
+                            String[] parts = line.split("←");
+                            if (parts.length != 2)
+                                throw new RuntimeException("Malformed symlink line: " + line);
+                            String oldPath = parts[0];
+                            String newPath = TERMUX_STAGING_PREFIX_DIR_PATH + "/" + parts[1];
+                            symlinks.add(Pair.create(oldPath, newPath));
+
+                            error = ensureDirectoryExists(new File(newPath).getParentFile());
+                            if (error != null) return Error.getErrorMarkdownString(error);
+                        }
+                    } else if (zipEntry.getName().equals("EXECUTABLES.txt")) {
+                        BufferedReader executablesReader = new BufferedReader(new InputStreamReader(zipInput));
+                        String line;
+                        while ((line = executablesReader.readLine()) != null) {
+                            executables.add(line);
+                        }
+                    } else {
+                        String zipEntryName = zipEntry.getName();
+                        File targetFile = new File(TERMUX_STAGING_PREFIX_DIR_PATH, zipEntryName);
+                        boolean isDirectory = zipEntry.isDirectory();
+
+                        error = ensureDirectoryExists(isDirectory ? targetFile : targetFile.getParentFile());
+                        if (error != null) return Error.getErrorMarkdownString(error);
+
+                        if (!isDirectory) {
+                            try (FileOutputStream outStream = new FileOutputStream(targetFile)) {
+                                int readBytes;
+                                while ((readBytes = zipInput.read(buffer)) != -1)
+                                    outStream.write(buffer, 0, readBytes);
+                            }
+                            if (zipEntryName.startsWith("bin/") || zipEntryName.startsWith("libexec")) {
+                                //noinspection OctalInteger
+                                Os.chmod(targetFile.getAbsolutePath(), 0700);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (executables.isEmpty()) {
+                throw new RuntimeException("Installer: no EXECUTABLES.txt found while extracting environment archive.");
+            }
+            for (String executable : executables) {
+                try {
+                    //noinspection OctalInteger
+                    Os.chmod(TERMUX_STAGING_PREFIX_DIR + "/" + executable, 0700);
+                } catch (Throwable t) {
+                    Logger.logError(LOG_TAG, "EXECUTABLES error: " + TERMUX_STAGING_PREFIX_DIR + "/" + executable + t);
+                }
+            }
+
+            if (symlinks.isEmpty()) {
+                throw new RuntimeException("No SYMLINKS.txt encountered");
+            }
+            for (Pair<String, String> symlink : symlinks) {
+                Os.symlink(symlink.first, symlink.second);
+            }
+
+            if (!TERMUX_STAGING_PREFIX_DIR.renameTo(TERMUX_PREFIX_DIR)) {
+                throw new RuntimeException("Moving termux prefix staging to prefix directory failed");
+            }
+
+            TermuxShellEnvironment.writeEnvironmentToFile(context);
+            Logger.logInfo(LOG_TAG, "Headless bootstrap packages installed successfully.");
+            return null;
+        } catch (final Exception e) {
+            Logger.logStackTraceWithMessage(LOG_TAG, "Headless bootstrap failed", e);
+            return Logger.getStackTracesMarkdownString(null, Logger.getStackTracesStringArray(e));
+        }
+    }
+
     public static void showBootstrapErrorDialog(Activity activity, Runnable whenDone, String message) {
         Logger.logErrorExtended(LOG_TAG, "Bootstrap Error:\n" + message);
 
