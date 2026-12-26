@@ -107,6 +107,9 @@
             # an existing com.termux.nix install, and the first case arm
             # self-adapts on any other host.
             case "$NIX_BUILD_TOP" in
+              /data/*/files/nix-builds/*)
+                realRoot="''${NIX_BUILD_TOP%%/files/nix-builds/*}/files/usr"
+                realTop="$NIX_BUILD_TOP" ;;
               /data/*/nix/var/nix/builds/*)
                 realRoot="''${NIX_BUILD_TOP%%/nix/var/nix/builds/*}"
                 realTop="$NIX_BUILD_TOP" ;;
@@ -184,8 +187,9 @@
           ]
           # override aapt2 (on-device this is done in ondevicePreBuild, where
           # the composed SDK's path is known)
-          ++ lib.optional (!isOndevice)
-            "-Dorg.gradle.project.android.aapt2FromMavenOverride=${android.androidsdk}/libexec/android-sdk/build-tools/${buildToolsVersion}/aapt2";
+          ++
+            lib.optional (!isOndevice)
+              "-Dorg.gradle.project.android.aapt2FromMavenOverride=${android.androidsdk}/libexec/android-sdk/build-tools/${buildToolsVersion}/aapt2";
           overrideGradleFlags =
             drv:
             drv.overrideAttrs (prev: {
