@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Builds the split by hand. It is a manifest, three classes and two XML files, and Gradle's
-# dynamic-feature plugin would copy its components into the app's own manifest as well.
+# Builds the split by hand. It is a manifest, three classes, two XML files and one program, and
+# Gradle's dynamic-feature plugin would copy its components into the app's own manifest as well.
 #
 # usage: build.sh OUT.apk
-# with BUILD_TOOLS (the directory of aapt2), ANDROID_JAR, VERSION_CODE and VERSION_NAME (the
-# app's), MIN_SDK and TARGET_SDK in the environment; PACKAGE renames the package, for tests.
+# with BUILD_TOOLS (the directory of aapt2), ANDROID_JAR, NDK (its directory), VERSION_CODE and
+# VERSION_NAME (the app's), MIN_SDK and TARGET_SDK in the environment; PACKAGE renames the
+# package, for tests.
 set -euo pipefail
 
 src=$(cd "$(dirname "$0")" && pwd)
@@ -15,7 +16,7 @@ out=$1
 rm -rf services-build
 mkdir services-build
 cd services-build
-cp -r "$src/res" "$src/java" "$src/AndroidManifest.xml" .
+cp -r "$src/res" "$src/java" "$src/native" "$src/AndroidManifest.xml" .
 cp "$ANDROID_JAR" android.jar
 chmod -R u+w .
 
@@ -34,6 +35,15 @@ find classes -name '*.class' > compiled
 java -cp "$BUILD_TOOLS/lib/d8.jar" com.android.tools.r8.D8 --release --min-api "$MIN_SDK" \
   --lib android.jar --output . @compiled
 "$BUILD_TOOLS/aapt" add split.apk classes.dex > /dev/null
+
+# The far end of dhz is a program, which the owner of an Android user runs (native/dhz-host.c).
+# Android unpacks what is called lib*.so from every part of an app to where the app is installed,
+# and from there another app may run it. The number is the protocol that it speaks with dhz,
+# which looks for it by this name. The NDK calls its tools linux-x86_64 on a phone as well.
+mkdir -p lib/arm64-v8a
+"$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --target="aarch64-linux-android$MIN_SDK" \
+  -O2 -s -Wall -Wextra -o lib/arm64-v8a/libdhz-host-1.so native/dhz-host.c
+"$BUILD_TOOLS/aapt" add split.apk lib/arm64-v8a/libdhz-host-1.so > /dev/null
 
 cd ..
 cp services-build/split.apk "$out"

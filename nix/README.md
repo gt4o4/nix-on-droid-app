@@ -23,12 +23,22 @@ system reach in it, kept out of the terminal itself.
   through it as this app);
 - `TermuxAccessibilityService` does nothing and asks for no events: switched on, Android keeps the
   app bound;
-- `TermuxDeviceAdminReceiver` lets the app be made a device administrator or an owner.
+- `TermuxDeviceAdminReceiver` lets the app be made a device administrator or an owner;
+- `libdhz-host-1.so` is the far end of `dhz` (`services/native/dhz-host.c`), a program and no
+  library: the app that owns an Android user runs it for `dhz`, and gives the command a terminal,
+  the end of its input, and an end of its own when `dhz` is gone. An app may run a program from
+  where an app is installed and not from its own data, and Android unpacks what is called
+  `lib*.so` from every part of an app to that place (`/data/app/…/lib/arm64`), so the owner runs
+  it there and keeps nothing of `dhz`. The number is the protocol, which the head of the source
+  describes: `dhz` looks for the name it speaks, and without it runs the command in the owner's
+  bare process and says so. What changes for `dhz` gets the next number, here and in `dhz`
+  (`common/pkgs/dhz/src/Host.java` in `gt404/nix-configs`); a split may bring both for a while.
+  It is built for `arm64-v8a` alone, as `dhz` is.
 
-It is built by `services/build.sh` with aapt2, javac and d8, not by Gradle: its dynamic-feature
-plugin would copy the components into the app's manifest as well. Android takes components and
-application meta-data from a split and nothing else, so every `<uses-permission>` stays in
-`app/src/main/AndroidManifest.xml`.
+It is built by `services/build.sh` with aapt2, javac, d8 and the NDK's clang, not by Gradle: its
+dynamic-feature plugin would copy the components into the app's manifest as well. Android takes
+components and application meta-data from a split's manifest and nothing else, so every
+`<uses-permission>` stays in `app/src/main/AndroidManifest.xml`.
 
 A split carries the app's version code and signature. Install both in one session, or the split
 later on top of the running app:

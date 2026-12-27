@@ -3,8 +3,9 @@
      itself. It is installed with the app or on top of it (`pm install -p`), under the same key and the same
      version code, which build.sh puts in.
 
-     Android takes components and application meta-data from a split and nothing else, so the permissions that
-     these parts go with are declared in the app's own manifest. -->
+     Android takes components and application meta-data from a split's manifest and nothing else, so the
+     permissions that these parts go with are declared in the app's own manifest. Beside the manifest it takes
+     the split's classes and what is in lib/, which is where the far end of dhz is (native/dhz-host.c). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="a.x"
     split="services"

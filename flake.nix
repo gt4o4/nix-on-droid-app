@@ -242,11 +242,13 @@
               {
                 buildTools = "${s.ondeviceTools.buildTools}/build-tools/${buildToolsVersion}";
                 androidJar = "${s.ondeviceTools.platform36}/android.jar";
+                ndk = "${s.ondeviceTools.ndk}/libexec/android-ndk";
               }
             else
               {
                 buildTools = "${s.android.androidsdk}/libexec/android-sdk/build-tools/${buildToolsVersion}";
                 androidJar = "${s.android.androidsdk}/libexec/android-sdk/platforms/android-36/android.jar";
+                ndk = "${s.android.androidsdk}/libexec/android-sdk/ndk-bundle";
               };
         in
         rec {
@@ -270,7 +272,7 @@
             dontFixup = true;
             buildPhase = ''
               runHook preBuild
-              BUILD_TOOLS=${sdk.buildTools} ANDROID_JAR=${sdk.androidJar} \
+              BUILD_TOOLS=${sdk.buildTools} ANDROID_JAR=${sdk.androidJar} NDK=${sdk.ndk} \
                 VERSION_CODE=${versionCode} VERSION_NAME=${version} MIN_SDK=${minSdk} TARGET_SDK=${targetSdk} \
                 bash ./build.sh services.apk
               runHook postBuild
