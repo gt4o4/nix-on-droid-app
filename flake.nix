@@ -103,27 +103,22 @@
             # The daemon may hand out the build dir in its real form
             # (/data/.../usr/nix/var/nix/builds/...) or its translated form
             # (/nix/var/nix/builds/...); recover both the real store prefix
-            # and the real build-top.  The constant fallback names the BUILD
-            # HOST's nix-on-droid app id (not this app's a.x): builds run on
-            # an existing com.termux.nix install, and the first two case arms
-            # self-adapt on any other host.  The first is an installation
-            # whose root is the app's files directory, with the build dir in
-            # the app's cache; the second one whose root is still files/usr.
+            # and the real build-top.  The root is the app's files directory,
+            # and Nix builds in the app's cache; the constant names this app
+            # itself, the one nix-on-droid app there is, for a build
+            # directory of another shape.
             case "$NIX_BUILD_TOP" in
               /data/*/cache/nix-builds/*)
                 realRoot="''${NIX_BUILD_TOP%%/cache/nix-builds/*}/files"
-                realTop="$NIX_BUILD_TOP" ;;
-              /data/*/files/nix-builds/*)
-                realRoot="''${NIX_BUILD_TOP%%/files/nix-builds/*}/files/usr"
                 realTop="$NIX_BUILD_TOP" ;;
               /data/*/nix/var/nix/builds/*)
                 realRoot="''${NIX_BUILD_TOP%%/nix/var/nix/builds/*}"
                 realTop="$NIX_BUILD_TOP" ;;
               /nix/var/nix/builds/*)
-                realRoot=/data/data/com.termux.nix/files/usr
+                realRoot=/data/data/a.x/files
                 realTop="$realRoot$NIX_BUILD_TOP" ;;
               *)
-                realRoot=/data/data/com.termux.nix/files/usr
+                realRoot=/data/data/a.x/files
                 realTop="$NIX_BUILD_TOP" ;;
             esac
             echo "ondevice: real store prefix: $realRoot; real build top: $realTop"
@@ -360,9 +355,8 @@
               # store path (see nix/ondevice-toolchain.nix), and stage through
               # a REAL directory — nix-on-droid's /tmp is emulated by the libc
               # translation and does not exist for bionic tools.  The default
-              # names the HOST nix-on-droid app id this runs under (not this
-              # repo's a.x); override via NIX_ON_DROID_REAL_ROOT elsewhere.
-              realRoot=''${NIX_ON_DROID_REAL_ROOT:-/data/data/com.termux.nix/files/usr}
+              # is the root of this app; NIX_ON_DROID_REAL_ROOT names another.
+              realRoot=''${NIX_ON_DROID_REAL_ROOT:-/data/data/a.x/files}
               bt="$realRoot${s.ondeviceTools.buildTools}/build-tools/${buildToolsVersion}"
 
               tmp=$(mktemp -d -p "$realRoot/tmp")
@@ -396,9 +390,8 @@
                 s.gradle
               ];
               shellHook = ''
-                # Default = the HOST nix-on-droid app id this shell runs
-                # under (not this repo's a.x).
-                realRoot=''${NIX_ON_DROID_REAL_ROOT:-/data/data/com.termux.nix/files/usr}
+                # The root of this app, unless NIX_ON_DROID_REAL_ROOT names another.
+                realRoot=''${NIX_ON_DROID_REAL_ROOT:-/data/data/a.x/files}
                 sdk="$HOME/.cache/nix-on-droid-app/android-sdk"
                 # Keyed on the toolchain store paths: recompose only when they
                 # change.  build-tools and the platform are real copies, not
