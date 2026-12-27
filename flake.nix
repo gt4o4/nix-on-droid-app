@@ -85,8 +85,9 @@
           #       the nix-on-droid libc path translation — static ones see the
           #       raw filesystem, so every path they receive must resolve for
           #       the KERNEL.  /nix/store does not; its real mount does.
-          #   (2) nix-on-droid sets nix's build-dir under the installation
-          #       prefix, so $NIX_BUILD_TOP is a real path, and symlinks whose
+          #   (2) nix-on-droid sets nix's build-dir to a directory of the app
+          #       (its cache; beside the root until 2026-12), so
+          #       $NIX_BUILD_TOP is a real path, and symlinks whose
           #       targets carry the real store prefix stay resolvable however
           #       they are reached (ndk-build derives all its make/clang paths
           #       from logical pwd, which keeps the $NIX_BUILD_TOP prefix).
@@ -104,9 +105,14 @@
             # (/nix/var/nix/builds/...); recover both the real store prefix
             # and the real build-top.  The constant fallback names the BUILD
             # HOST's nix-on-droid app id (not this app's a.x): builds run on
-            # an existing com.termux.nix install, and the first case arm
-            # self-adapts on any other host.
+            # an existing com.termux.nix install, and the first two case arms
+            # self-adapt on any other host.  The first is an installation
+            # whose root is the app's files directory, with the build dir in
+            # the app's cache; the second one whose root is still files/usr.
             case "$NIX_BUILD_TOP" in
+              /data/*/cache/nix-builds/*)
+                realRoot="''${NIX_BUILD_TOP%%/cache/nix-builds/*}/files"
+                realTop="$NIX_BUILD_TOP" ;;
               /data/*/files/nix-builds/*)
                 realRoot="''${NIX_BUILD_TOP%%/files/nix-builds/*}/files/usr"
                 realTop="$NIX_BUILD_TOP" ;;
