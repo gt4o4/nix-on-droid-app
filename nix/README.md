@@ -33,7 +33,8 @@ system reach in it, kept out of the terminal itself.
   describes: `dhz` looks for the name it speaks, and without it runs the command in the owner's
   bare process and says so. What changes for `dhz` gets the next number, here and in `dhz`
   (`common/pkgs/dhz/src/Host.java` in `gt404/nix-configs`); a split may bring both for a while.
-  It is built for `arm64-v8a` alone, as `dhz` is.
+  It is built for `arm64-v8a` alone, as `dhz` is. `services/native/dhz-host-test.py FILE` takes one
+  through its protocol on a phone, as the app that calls it.
 
 It is built by `services/build.sh` with aapt2, javac, d8 and the NDK's clang, not by Gradle: its
 dynamic-feature plugin would copy the components into the app's manifest as well. Android takes
