@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">Does nothing by itself. Switched on, it keeps aX running in the background and lets it open other apps from there. Programs of the terminal may later use it to read the screen and to act on it.</string>
+</resources>

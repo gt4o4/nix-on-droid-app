@@ -222,12 +222,74 @@
     {
       packages = forAllSystems (
         s:
-        {
-          default = s.buildGradlePackage (
+        let
+          # The split is installed into the app, so both carry what app/build.gradle and
+          # gradle.properties say.
+          setting =
+            file: pattern:
+            let
+              found = builtins.match pattern (builtins.readFile file);
+            in
+            if found == null then throw "nothing matches ${pattern} in ${toString file}" else builtins.head found;
+          version = setting ./app/build.gradle ".*versionName \"([^\"]+)\".*";
+          versionCode = setting ./app/build.gradle ".*versionCode ([0-9]+).*";
+          minSdk = setting ./gradle.properties ".*minSdkVersion=([0-9]+).*";
+          targetSdk = setting ./gradle.properties ".*targetSdkVersion=([0-9]+).*";
+
+          sdk =
+            if s.isOndevice then
+              {
+                buildTools = "${s.ondeviceTools.buildTools}/build-tools/${buildToolsVersion}";
+                androidJar = "${s.ondeviceTools.platform36}/android.jar";
+              }
+            else
+              {
+                buildTools = "${s.android.androidsdk}/libexec/android-sdk/build-tools/${buildToolsVersion}";
+                androidJar = "${s.android.androidsdk}/libexec/android-sdk/platforms/android-36/android.jar";
+              };
+        in
+        rec {
+          # The release: the app and its split, unsigned, under result/apk/release/.
+          default = s.pkgs.symlinkJoin {
+            name = "nix-on-droid-app-${version}";
+            paths = [
+              app
+              services
+            ];
+          };
+
+          # What the terminal's programs and the system reach in the app (services/): a few
+          # files, built without Gradle.
+          services = s.pkgs.stdenvNoCC.mkDerivation {
+            pname = "nix-on-droid-app-services";
+            inherit version;
+            src = ./services;
+            nativeBuildInputs = [ s.jdk ];
+            dontConfigure = true;
+            dontFixup = true;
+            buildPhase = ''
+              runHook preBuild
+              BUILD_TOOLS=${sdk.buildTools} ANDROID_JAR=${sdk.androidJar} \
+                VERSION_CODE=${versionCode} VERSION_NAME=${version} MIN_SDK=${minSdk} TARGET_SDK=${targetSdk} \
+                bash ./build.sh services.apk
+              runHook postBuild
+            '';
+            installPhase = ''
+              runHook preInstall
+              install -Dm0444 services.apk $out/apk/release/services.apk
+              runHook postInstall
+            '';
+          };
+
+          app = s.buildGradlePackage (
             {
               pname = "nix-on-droid-app";
-              version = "0.118.0-ax.4";
-              src = lib.cleanSource ./.;
+              inherit version;
+              # Without the split and the documentation, which this build does not read.
+              src = lib.cleanSourceWith {
+                src = lib.cleanSource ./.;
+                filter = path: _type: path != toString ./services && !lib.hasSuffix ".md" path;
+              };
               lockFile = ./nix/gradle.lock;
 
               inherit (s) gradle;

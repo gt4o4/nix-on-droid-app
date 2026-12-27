@@ -25,13 +25,6 @@
 
 
 
-    <!-- Accessibility service -->
-    <string name="accessibility_service_description">Does nothing by itself. Switched on, it keeps
-        &TERMUX_APP_NAME; running in the background and lets it open other apps from there. Programs of the
-        terminal may later use it to read the screen and to act on it.</string>
-
-
-
     <!-- Termux Bootstrap Packages Installation -->
     <string name="bootstrap_installer_body">Installing bootstrap packages…</string>
     <string name="bootstrap_error_title">Unable to install bootstrap</string>

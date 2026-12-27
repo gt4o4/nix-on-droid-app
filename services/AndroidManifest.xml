@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A split of the app: what the terminal's programs and the system reach in it, kept apart from the terminal
+     itself. It is installed with the app or on top of it (`pm install -p`), under the same key and the same
+     version code, which build.sh puts in.
+
+     Android takes components and application meta-data from a split and nothing else, so the permissions that
+     these parts go with are declared in the app's own manifest. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="a.x"
+    split="services"
+    android:isFeatureSplit="true">
+
+    <application android:hasCode="true">
+
+        <receiver
+            android:name="com.termux.app.ProviderDoor"
+            android:exported="false" />
+
+        <receiver
+            android:name="com.termux.app.TermuxDeviceAdminReceiver"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name="com.termux.app.TermuxAccessibilityService"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service" />
+        </service>
+
+    </application>
+
+</manifest>

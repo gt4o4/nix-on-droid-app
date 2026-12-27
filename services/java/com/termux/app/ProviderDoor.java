@@ -10,8 +10,7 @@ import android.os.Bundle;
 import android.os.IBinder;
 import android.os.IInterface;
 import android.os.Parcel;
-
-import com.termux.shared.logger.Logger;
+import android.util.Log;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
@@ -64,7 +63,7 @@ public class ProviderDoor extends BroadcastReceiver {
                 provider = open(resolver, authority);
                 if (provider == null) error = "no provider answers to " + authority;
             } catch (Throwable e) {
-                Logger.logStackTraceWithMessage(LOG_TAG, "Failed to open " + authority, e);
+                Log.e(LOG_TAG, "Failed to open " + authority, e);
                 error = (e instanceof InvocationTargetException && e.getCause() != null ? e.getCause() : e).toString();
             }
 
@@ -74,7 +73,7 @@ public class ProviderDoor extends BroadcastReceiver {
                 data.writeString(error);
                 reply.transact(REPLY, data, null, IBinder.FLAG_ONEWAY);
             } catch (Throwable e) {
-                Logger.logStackTraceWithMessage(LOG_TAG, "The program that asked for " + authority + " is gone", e);
+                Log.w(LOG_TAG, "The program that asked for " + authority + " is gone", e);
             } finally {
                 data.recycle();
                 pending.finish();

@@ -8,9 +8,42 @@ The flake builds the APK on two systems:
 | `aarch64-linux` | repacked aarch64-host build-tools + NDK (`ondevice-toolchain.nix`) | **on a nix-on-droid device itself** |
 
 ```sh
-nix build .#default        # unsigned release APK under result/apk/release/
+nix build .#default        # unsigned release under result/apk/release/: the app and its split
+nix build .#app            # the app alone (Gradle)
+nix build .#services       # the split alone (seconds)
 nix develop                # shell with gradle + jdk (+ composed SDK on-device)
 ```
+
+## The split
+
+`services.apk` is a split of the app (`services/`): the parts that the terminal's programs and the
+system reach in it, kept out of the terminal itself.
+
+- `ProviderDoor` opens a content provider for a program of the terminal (`dhz` reaches Dhizuku
+  through it as this app);
+- `TermuxAccessibilityService` does nothing and asks for no events: switched on, Android keeps the
+  app bound;
+- `TermuxDeviceAdminReceiver` lets the app be made a device administrator or an owner.
+
+It is built by `services/build.sh` with aapt2, javac and d8, not by Gradle: its dynamic-feature
+plugin would copy the components into the app's manifest as well. Android takes components and
+application meta-data from a split and nothing else, so every `<uses-permission>` stays in
+`app/src/main/AndroidManifest.xml`.
+
+A split carries the app's version code and signature. Install both in one session, or the split
+later on top of the running app:
+
+```sh
+pm install-create                              # as the shell user (adb, rish): prints the session
+pm install-write SESSION base.apk app-signed.apk
+pm install-write SESSION services.apk services-signed.apk
+pm install-commit SESSION
+
+pm install -p a.x --dont-kill services-signed.apk
+```
+
+A plain `pm install app.apk` replaces the package and drops the split; an administrator or owner
+whose receiver is gone with it is removed by Android.
 
 Google publishes no aarch64-Linux host SDK or NDK, so the aarch64 arm uses
 [lzhiyong/termux-ndk](https://github.com/lzhiyong/termux-ndk) rebuilds that run
@@ -34,10 +67,11 @@ gradle assembleRelease     # signed APK
 
 A pure `nix build` deliberately cannot read your keystore (secrets must not
 enter the store); sign its output afterwards — on-device the flake ships the
-tool:
+tool. Both APKs get the same key:
 
 ```sh
-nix run .#sign-release -- result/apk/release/termux-app_*.apk signed.apk
+nix run .#sign-release -- result/apk/release/termux-app_*.apk app-signed.apk
+nix run .#sign-release -- result/apk/release/services.apk services-signed.apk
 ```
 
 Generate a keystore once with
