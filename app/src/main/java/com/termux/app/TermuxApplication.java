@@ -46,6 +46,15 @@ public class TermuxApplication extends Application {
         // Set NightMode.APP_NIGHT_MODE
         TermuxThemeUtils.setAppNightMode(properties.getNightMode());
 
+        // Have Android make the app's own directories, which it does not do by itself any more. Not on
+        // this thread: the ones on shared storage ask the storage service.
+        new Thread() {
+            @Override
+            public void run() {
+                TermuxInstaller.createAppDirectories(context);
+            }
+        }.start();
+
         // Check and create termux files directory. If failed to access it like in case of secondary
         // user or external sd card installation, then don't run files directory related code
         Error error = TermuxFileUtils.isTermuxFilesDirectoryAccessible(this, true, true);

@@ -435,6 +435,37 @@ final class TermuxInstaller {
             true, false, TermuxUtils.AppInfoMode.TERMUX_AND_PLUGIN_PACKAGES, true);
     }
 
+    /**
+     * Has Android make every directory that is the app's own: files, cache, code_cache and no_backup in its
+     * data, and its directories on each shared storage volume (Android/data with its cache, Android/media and
+     * Android/obb). Android makes most of them only once the app asks, with a mode and a group that nothing
+     * running in the app could give them, and what is handed such a path from outside finds nothing there:
+     * Android 17 does not even make code_cache with the data. Asking is all it takes, and it may be done again.
+     */
+    static void createAppDirectories(final Context context) {
+        final String LOG_TAG = "termux-storage";
+        final List<File> dirs = new ArrayList<>();
+        try {
+            dirs.add(context.getFilesDir());
+            dirs.add(context.getCacheDir());
+            dirs.add(context.getCodeCacheDir());
+            dirs.add(context.getNoBackupFilesDir());
+            // A volume that is not there is null in these.
+            for (File[] onVolumes : new File[][]{context.getExternalFilesDirs(null), context.getExternalCacheDirs(),
+                context.getExternalMediaDirs(), context.getObbDirs()}) {
+                if (onVolumes != null) dirs.addAll(Arrays.asList(onVolumes));
+            }
+        } catch (Exception e) {
+            Logger.logStackTraceWithMessage(LOG_TAG, "Could not make all of the app's directories", e);
+        }
+
+        StringBuilder names = new StringBuilder();
+        for (File dir : dirs) {
+            if (dir != null) names.append(' ').append(dir.getAbsolutePath()).append(dir.isDirectory() ? "" : " (missing)");
+        }
+        Logger.logInfo(LOG_TAG, "The app's directories:" + names);
+    }
+
     static void setupStorageSymlinks(final Context context) {
         final String LOG_TAG = "termux-storage";
         final String title = TermuxConstants.TERMUX_APP_NAME + " Setup Storage Error";
@@ -444,6 +475,8 @@ final class TermuxInstaller {
         new Thread() {
             public void run() {
                 try {
+                    createAppDirectories(context);
+
                     Error error;
                     File storageDir = TermuxConstants.TERMUX_STORAGE_HOME_DIR;
 
