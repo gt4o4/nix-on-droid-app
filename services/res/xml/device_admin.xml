@@ -11,4 +11,7 @@
         <disable-camera />
         <disable-keyguard-features />
     </uses-policies>
+    <!-- An owner may hand its ownership to this administrator (DevicePolicyManager.transferOwnership),
+         which Android allows towards an administrator that says so and towards no other. -->
+    <support-transfer-ownership />
 </device-admin>
