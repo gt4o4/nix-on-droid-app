@@ -47,6 +47,10 @@
     <!-- For `appops set`, or the switches of the special app access settings. -->
     <uses-permission android:name="android.permission.INTERACT_ACROSS_PROFILES" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <!-- Huawei's own, for a window that the app opens while it is not in front, as a program of the terminal
+         does over ssh. A normal permission there, so it comes with the install; nothing else gives it but the
+         switch among the app's permissions in Settings. Other phones do not know it. -->
+    <uses-permission android:name="com.huawei.permission.POPUP_BACKGROUND_WINDOW" />
 
     <!-- Everything else that a user or adb can give an app, as GNU Emacs 31.1 asks for it: the programs of the
          terminal run under our UID, and get what we were given. Only the harmless ones come with the install;
