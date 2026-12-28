@@ -23,7 +23,8 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Privileged shell control service gated by {@code android.permission.DUMP} (ADB / Shizuku {@code rish}).
+ * Privileged shell control service gated by {@code android.permission.ACCESS_CONTENT_PROVIDERS_EXTERNALLY}, which the
+ * shell user has (ADB / Shizuku {@code rish}) and no ordinary app can be granted.
  * Supports headless first-time bootstrap ({@code a.x.BOOTSTRAP}) and command execution ({@code a.x.EXEC})
  * inside the app's UID without requiring an unlocked display.
  */
