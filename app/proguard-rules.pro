@@ -10,3 +10,9 @@
 -dontobfuscate
 #-renamesourcefileattribute SourceFile
 #-keepattributes SourceFile,LineNumberTable
+
+# A program of its own, which app_process and rish start by name.
+-keep class com.termux.app.ShellLauncher {
+    public static void main(java.lang.String[]);
+    public static int run(java.lang.String[], android.os.IBinder);
+}
