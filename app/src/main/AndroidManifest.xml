@@ -402,4 +402,10 @@
 
     </application>
 
+    <!-- The shell user lends its permissions to the terminal through this, at the word of rish. Android takes it
+         from the app's own manifest and not from a split's. -->
+    <instrumentation
+        android:name="com.termux.app.ShellIdentity"
+        android:targetPackage="${TERMUX_PACKAGE_NAME}" />
+
 </manifest>
