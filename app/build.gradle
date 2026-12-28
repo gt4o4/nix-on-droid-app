@@ -47,8 +47,8 @@ android {
     // (AF_UNIX sockets, shebangs).  Must match TermuxConstants.TERMUX_PACKAGE_NAME.
     defaultConfig {
         applicationId "a.x"
-        versionCode 5
-        versionName "0.118.0-ax.5"
+        versionCode 6
+        versionName "0.118.0-ax.6"
         // Fresh package identity, fresh version lineage.  The name is
         // semver (validated below): <termux base>-ax.<our release>.
         ndk {
