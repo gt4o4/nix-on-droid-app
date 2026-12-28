@@ -41,7 +41,8 @@ public class ProviderDoor extends BroadcastReceiver {
 
     /**
      * The providers we opened. They are never given back: Android keeps the process of a provider that has a
-     * client. They are held unstable, so that the death of such a process is not ours too.
+     * client. They are held unstable, so that the death of such a process is not ours too. One that died is
+     * opened again: a proxy that nobody has called since does not know it yet, so it is asked.
      */
     private static final Map<String, IInterface> sProviders = new HashMap<>();
     private static final List<ContentProviderClient> sClients = new ArrayList<>();
@@ -84,7 +85,7 @@ public class ProviderDoor extends BroadcastReceiver {
     private static IBinder open(ContentResolver resolver, String authority) throws ReflectiveOperationException {
         synchronized (sProviders) {
             IInterface provider = sProviders.get(authority);
-            if (provider == null || !provider.asBinder().isBinderAlive()) {
+            if (provider == null || !provider.asBinder().pingBinder()) {
                 provider = acquire(resolver, authority);
                 if (provider == null) {
                     sProviders.remove(authority);
