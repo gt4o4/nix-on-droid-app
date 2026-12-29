@@ -66,26 +66,27 @@
             includeEmulator = false;
             includeSystemImages = false;
           };
+          # On-device, Java and make hand names of files to the NDK's
+          # bionic-static tools (clang, python), which know only the kernel's,
+          # and the libc of the phone gives them others: Gradle would
+          # canonicalize the whole project onto /nix/....  A program with this
+          # bit in the e_flags of its ELF header gets the kernel's names
+          # (EF_ANDROID_REAL_NAMES in Wenri/glibc).
+          withRealNames =
+            original: program:
+            pkgs.runCommandLocal original.name { nativeBuildInputs = [ pkgs.nix ]; } ''
+              nix-store --dump ${original} \
+                | sed "s|${baseNameOf original}|$(basename $out)|g" \
+                | nix-store --restore $out
+              chmod u+w $out/${program}
+              printf '\200' | dd of=$out/${program} bs=1 seek=51 conv=notrunc
+            '';
           # Gradle 9 requires Java 17+ and AGP 8.13's minimum is JDK 17; this
           # is also the JDK line proven to run on-device.
-          #
-          # There Java hands names of files to the NDK's bionic-static tools
-          # (make, clang), which know only the kernel's, and the libc of the
-          # phone gives it others: Gradle would canonicalize the whole project
-          # onto /nix/....  A program with this bit in the e_flags of its ELF
-          # header gets the kernel's names (EF_ANDROID_REAL_NAMES in
-          # Wenri/glibc).
           jdk =
             if isOndevice then
               let
-                original = pkgs.jdk17_headless;
-                java = pkgs.runCommandLocal original.name { nativeBuildInputs = [ pkgs.nix ]; } ''
-                  nix-store --dump ${original} \
-                    | sed "s|${baseNameOf original}|$(basename $out)|g" \
-                    | nix-store --restore $out
-                  chmod u+w $out/lib/openjdk/bin/java
-                  printf '\200' | dd of=$out/lib/openjdk/bin/java bs=1 seek=51 conv=notrunc
-                '';
+                java = withRealNames pkgs.jdk17_headless "lib/openjdk/bin/java";
               in
               java // { home = "${java}/lib/openjdk"; }
             else
@@ -183,7 +184,7 @@
             # (glibc binaries get the SIGSYS emulation from android-glibc's
             # ld.so; static bionic ones have no libc to catch it).  The NDK's
             # clang is also bionic-static but demonstrably survives.
-            export GNUMAKE=${pkgs.gnumake}/bin/make
+            export GNUMAKE=${withRealNames pkgs.gnumake "bin/make"}/bin/make
 
             # aapt2 is exec'd by the Gradle JVM but then opens files itself,
             # so it too gets the kernel-resolvable path.
