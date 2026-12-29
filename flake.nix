@@ -68,7 +68,28 @@
           };
           # Gradle 9 requires Java 17+ and AGP 8.13's minimum is JDK 17; this
           # is also the JDK line proven to run on-device.
-          jdk = pkgs.jdk17_headless;
+          #
+          # There Java hands names of files to the NDK's bionic-static tools
+          # (make, clang), which know only the kernel's, and the libc of the
+          # phone gives it others: Gradle would canonicalize the whole project
+          # onto /nix/....  A program with this bit in the e_flags of its ELF
+          # header gets the kernel's names (EF_ANDROID_REAL_NAMES in
+          # Wenri/glibc).
+          jdk =
+            if isOndevice then
+              let
+                original = pkgs.jdk17_headless;
+                java = pkgs.runCommandLocal original.name { nativeBuildInputs = [ pkgs.nix ]; } ''
+                  nix-store --dump ${original} \
+                    | sed "s|${baseNameOf original}|$(basename $out)|g" \
+                    | nix-store --restore $out
+                  chmod u+w $out/lib/openjdk/bin/java
+                  printf '\200' | dd of=$out/lib/openjdk/bin/java bs=1 seek=51 conv=notrunc
+                '';
+              in
+              java // { home = "${java}/lib/openjdk"; }
+            else
+              pkgs.jdk17_headless;
           # Exactly 9.2.1, matching gradle/wrapper (gradleGen became
           # gradle-packages.mkGradle in nixpkgs; same spec).
           gradle = pkgs.gradle-packages.mkGradle {
@@ -122,15 +143,6 @@
                 realTop="$NIX_BUILD_TOP" ;;
             esac
             echo "ondevice: real store prefix: $realRoot; real build top: $realTop"
-
-            # Keep libc readback (getcwd, readlink) in real-fs form for this
-            # build.  Without it the Gradle JVM's getcwd comes back NARROWED
-            # (/nix/var/...), Gradle canonicalizes the whole project onto the
-            # translated view, and every path AGP hands the bionic-static NDK
-            # tools (make, clang) is invisible to the kernel.  The expand
-            # direction (reading /nix/store/...) is unaffected.  Same knob and
-            # reasoning as the fleet's go-proot wrapper.
-            export ANDROID_DISABLE_NARROW=1
 
             # Re-enter the source tree through its kernel-visible path.
             # Every path the Gradle JVM derives from cwd (externalNativeBuild
