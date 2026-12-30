@@ -102,6 +102,9 @@ public final class TermuxService extends Service implements AppShell.AppShellCli
     private PowerManager.WakeLock mWakeLock;
     private WifiManager.WifiLock mWifiLock;
 
+    /** A wake lock of its own, held at a wall charger whether or not the two above are. */
+    private ChargerWakeLock mChargerWakeLock;
+
     /** If the user has executed the {@link TERMUX_SERVICE#ACTION_STOP_SERVICE} intent. */
     boolean mWantsToStop = false;
 
@@ -120,6 +123,9 @@ public final class TermuxService extends Service implements AppShell.AppShellCli
         runStartForeground();
 
         SystemEventReceiver.registerPackageUpdateEvents(this);
+
+        mChargerWakeLock = new ChargerWakeLock(this);
+        mChargerWakeLock.start();
     }
 
     @SuppressLint("Wakelock")
@@ -172,6 +178,7 @@ public final class TermuxService extends Service implements AppShell.AppShellCli
         TermuxShellUtils.clearTermuxTMPDIR(true);
 
         actionReleaseWakeLock(false);
+        mChargerWakeLock.stop();
         if (!mWantsToStop)
             killAllTermuxExecutionCommands();
 
