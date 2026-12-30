@@ -344,6 +344,17 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         getDrawer().closeDrawers();
     }
 
+    /** Run with each key and touch in the terminal. The services split sets it, which the app is built without. */
+    @Nullable
+    public static volatile Runnable sOnUserInteraction;
+
+    @Override
+    public void onUserInteraction() {
+        super.onUserInteraction();
+        Runnable onUserInteraction = sOnUserInteraction;
+        if (onUserInteraction != null) onUserInteraction.run();
+    }
+
     @Override
     public void onDestroy() {
         super.onDestroy();

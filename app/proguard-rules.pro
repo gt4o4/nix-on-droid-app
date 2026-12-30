@@ -16,3 +16,8 @@
     public static void main(java.lang.String[]);
     public static int run(java.lang.String[], android.os.IBinder);
 }
+
+# The services split sets it by name.
+-keepclassmembers class com.termux.app.TermuxActivity {
+    public static volatile java.lang.Runnable sOnUserInteraction;
+}

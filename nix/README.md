@@ -21,8 +21,11 @@ system reach in it, kept out of the terminal itself.
 
 - `ProviderDoor` opens a content provider for a program of the terminal (`dhz` reaches Dhizuku
   through it as this app);
-- `TermuxAccessibilityService` does nothing and asks for no events: switched on, Android keeps the
-  app bound;
+- `TermuxAccessibilityService` asks for no events: switched on, Android keeps the app bound. On a
+  tablet of Bigme's it also turns the front light off after five minutes without a touch or a key
+  in the terminal, and on again with the next one (`FrontLight`), so that the screen can stay on.
+  `settings put system front_light_timeout MILLISECONDS`, as the shell user, sets another time, and
+  0 leaves the light alone;
 - `TermuxDeviceAdminReceiver` lets the app be made a device administrator or an owner;
 - `libdhz-host-1.so` is the far end of `dhz` (`services/native/dhz-host.c`), a program and no
   library: the app that owns an Android user runs it for `dhz`, and gives the command a terminal,

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the split by hand. It is a manifest, three classes, two XML files and one program, and
+# Builds the split by hand. It is a manifest, four classes, two XML files and one program, and
 # Gradle's dynamic-feature plugin would copy its components into the app's own manifest as well.
 #
 # usage: build.sh OUT.apk
