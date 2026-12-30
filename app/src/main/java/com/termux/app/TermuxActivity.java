@@ -49,6 +49,7 @@ import com.termux.app.terminal.TermuxTerminalViewClient;
 import com.termux.shared.termux.extrakeys.ExtraKeysView;
 import com.termux.shared.termux.interact.TextInputDialogUtils;
 import com.termux.shared.logger.Logger;
+import com.termux.shared.reflection.ReflectionUtils;
 import com.termux.shared.termux.TermuxUtils;
 import com.termux.shared.termux.settings.properties.TermuxAppSharedProperties;
 import com.termux.shared.termux.theme.TermuxThemeUtils;
@@ -56,6 +57,7 @@ import com.termux.shared.theme.NightMode;
 import com.termux.shared.view.ViewUtils;
 import com.termux.terminal.TerminalSession;
 import com.termux.terminal.TerminalSessionClient;
+import com.termux.view.PenScreen;
 import com.termux.view.TerminalView;
 import com.termux.view.TerminalViewClient;
 
@@ -153,6 +155,11 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
      * time, so if the session causing a change is not in the foreground it should probably be treated as background.
      */
     private boolean mIsVisible;
+
+    /**
+     * Shows the terminal through the layer for the pen on e-ink tablets that have one, otherwise null.
+     */
+    private PenScreen mPenScreen;
 
     /**
      * If onResume() was called after onCreate().
@@ -253,6 +260,8 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         registerForContextMenu(mTerminalView);
 
+        setPenScreen();
+
         FileReceiverActivity.updateFileReceiverActivityComponentsState(this);
 
         try {
@@ -319,6 +328,9 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         // notification with the crash details if it did
         TermuxCrashUtils.notifyAppCrashFromCrashLogFile(this, LOG_TAG);
 
+        if (mPenScreen != null)
+            mPenScreen.check();
+
         mIsOnResumeAfterOnCreate = false;
     }
 
@@ -337,6 +349,9 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         if (mTermuxTerminalViewClient != null)
             mTermuxTerminalViewClient.onStop();
+
+        if (mPenScreen != null)
+            mPenScreen.close();
 
         removeTermuxActivityRootViewGlobalLayoutListener();
 
@@ -506,6 +521,31 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         if (mTermuxTerminalSessionActivityClient != null)
             mTermuxTerminalSessionActivityClient.onCreate();
+    }
+
+    private void setPenScreen() {
+        if (!PenScreen.isSupported()) return;
+
+        ReflectionUtils.bypassHiddenAPIReflectionRestrictions();
+        mPenScreen = new PenScreen(mTerminalView, getWindow(), this::isTerminalAlone);
+        getDrawer().addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
+            @Override
+            public void onDrawerSlide(@NonNull View drawerView, float slideOffset) {
+                mPenScreen.check();
+            }
+
+            @Override
+            public void onDrawerClosed(@NonNull View drawerView) {
+                mPenScreen.check();
+            }
+        });
+    }
+
+    /** If the window shows nothing but the terminal, and {@link PenScreen} may do that. */
+    private boolean isTerminalAlone() {
+        View toolbar = getTerminalToolbarViewPager();
+        return mIsVisible && mProperties.isUsingPenRefresh() && !getDrawer().isDrawerVisible(Gravity.LEFT) &&
+            (toolbar.getVisibility() != View.VISIBLE || toolbar.getHeight() == 0);
     }
 
     private void setTermuxSessionsListView() {
@@ -999,6 +1039,9 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         if (mTermuxTerminalViewClient != null)
             mTermuxTerminalViewClient.onReloadActivityStyling();
+
+        if (mPenScreen != null)
+            mPenScreen.check();
 
         // To change the activity and drawer theme, activity needs to be recreated.
         // It will destroy the activity, including all stored variables and views, and onCreate()

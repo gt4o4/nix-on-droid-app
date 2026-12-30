@@ -153,6 +153,11 @@ public final class TermuxPropertyConstants {
 
 
 
+    /** Defines the key for whether to show the terminal through the layer for the pen, on e-ink tablets that have one */
+    public static final String KEY_USE_PEN_REFRESH =  "pen-refresh"; // Default: "pen-refresh"
+
+
+
     /** Defines the key for whether to use fullscreen */
     public static final String KEY_USE_FULLSCREEN =  "fullscreen"; // Default: "fullscreen"
 
@@ -403,6 +408,7 @@ public final class TermuxPropertyConstants {
         KEY_USE_CTRL_SPACE_WORKAROUND,
         KEY_USE_FULLSCREEN,
         KEY_USE_FULLSCREEN_WORKAROUND,
+        KEY_USE_PEN_REFRESH,
         TermuxConstants.PROP_ALLOW_EXTERNAL_APPS,
 
         /* int */
@@ -459,7 +465,8 @@ public final class TermuxPropertyConstants {
      */
     public static final Set<String> TERMUX_DEFAULT_TRUE_BOOLEAN_BEHAVIOUR_PROPERTIES_LIST = new HashSet<>(Arrays.asList(
         KEY_EXTRA_KEYS_TEXT_ALL_CAPS,
-        KEY_RUN_TERMUX_AM_SOCKET_SERVER
+        KEY_RUN_TERMUX_AM_SOCKET_SERVER,
+        KEY_USE_PEN_REFRESH
     ));
 
     /** Defines the set for keys loaded by termux that have default inverted boolean behaviour with false as default.

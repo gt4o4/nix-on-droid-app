@@ -622,6 +622,10 @@ public abstract class TermuxSharedProperties {
         return (boolean) getInternalPropertyValue(TermuxPropertyConstants.KEY_USE_FULLSCREEN, true);
     }
 
+    public boolean isUsingPenRefresh() {
+        return (boolean) getInternalPropertyValue(TermuxPropertyConstants.KEY_USE_PEN_REFRESH, true);
+    }
+
     public boolean isUsingFullScreenWorkAround() {
         return (boolean) getInternalPropertyValue(TermuxPropertyConstants.KEY_USE_FULLSCREEN_WORKAROUND, true);
     }

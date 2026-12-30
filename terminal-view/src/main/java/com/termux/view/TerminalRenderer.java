@@ -83,15 +83,22 @@ public final class TerminalRenderer {
         }
     }
 
+    /** For {@link PenScreen}: which lines of the screen to draw, null for all. */
+    java.util.BitSet mLines;
+
+    static final int CURSOR_OF_TERMINAL = -2;
+    /** For {@link PenScreen}: where to draw the cursor, as row * columns + column, or -1 for nowhere. */
+    int mCursorAt = CURSOR_OF_TERMINAL;
+
     /** Render the terminal to a canvas with at a specified row scroll, and an optional rectangular selection. */
     public final void render(TerminalEmulator mEmulator, Canvas canvas, int topRow,
                              int selectionY1, int selectionY2, int selectionX1, int selectionX2) {
         final boolean reverseVideo = mEmulator.isReverseVideo();
         final int endRow = topRow + mEmulator.mRows;
         final int columns = mEmulator.mColumns;
-        final int cursorCol = mEmulator.getCursorCol();
-        final int cursorRow = mEmulator.getCursorRow();
-        final boolean cursorVisible = mEmulator.shouldCursorBeVisible();
+        final int cursorCol = mCursorAt >= 0 ? mCursorAt % mEmulator.mColumns : mEmulator.getCursorCol();
+        final int cursorRow = mCursorAt >= 0 ? mCursorAt / mEmulator.mColumns : mEmulator.getCursorRow();
+        final boolean cursorVisible = mCursorAt == CURSOR_OF_TERMINAL ? mEmulator.shouldCursorBeVisible() : mCursorAt >= 0;
         final TerminalBuffer screen = mEmulator.getScreen();
         final int[] palette = mEmulator.mColors.mCurrentColors;
         final int cursorShape = mEmulator.getCursorStyle();
@@ -102,6 +109,7 @@ public final class TerminalRenderer {
         float heightOffset = mFontLineSpacingAndAscent;
         for (int row = topRow; row < endRow; row++) {
             heightOffset += mFontLineSpacing;
+            if (mLines != null && !mLines.get(row - topRow)) continue;
 
             final int cursorX = (row == cursorRow && cursorVisible) ? cursorCol : -1;
             int selx1 = -1, selx2 = -1;

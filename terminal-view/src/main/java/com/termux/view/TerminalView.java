@@ -57,6 +57,9 @@ public final class TerminalView extends View {
 
     public TerminalViewClient mClient;
 
+    /** Shows the terminal in place of this view's window while it is alone on the screen. Null if the device cannot. */
+    PenScreen mPen;
+
     private TextSelectionCursorController mTextSelectionCursorController;
 
     private Handler mTerminalCursorBlinkerHandler;
@@ -379,6 +382,7 @@ public final class TerminalView extends View {
             }
 
             void sendTextToTerminal(CharSequence text) {
+                if (mPen != null) mPen.typed();
                 stopTextSelectionMode();
                 final int textLengthInChars = text.length();
                 for (int i = 0; i < textLengthInChars; i++) {
@@ -768,6 +772,7 @@ public final class TerminalView extends View {
      */
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (mPen != null) mPen.typed();
         if (TERMINAL_VIEW_KEY_LOGGING_ENABLED)
             mClient.logInfo(LOG_TAG, "onKeyDown(keyCode=" + keyCode + ", isSystem()=" + event.isSystem() + ", event=" + event + ")");
         if (mEmulator == null) return true;
@@ -1016,6 +1021,16 @@ public final class TerminalView extends View {
             scrollTo(0, 0);
             invalidate();
         }
+    }
+
+    @Override
+    public void invalidate() {
+        if (mPen == null || !mPen.changed()) super.invalidate();
+    }
+
+    /** Has the window draw this view, whoever has the screen. */
+    void drawWindow() {
+        super.invalidate();
     }
 
     @Override
